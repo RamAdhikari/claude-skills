@@ -1,6 +1,6 @@
 ---
 name: observe-windows-events
-description: Use when asked to search or summarise Windows Application or System event logs for servers in Observe, e.g. "check event logs for SRV01", "why did SRV01 reboot", "errors on SRV01 and SRV02 last 24h".
+description: Use when asked to search or summarise Windows Application or System event logs for servers in Observe, e.g. "check event logs for SRV01", "why did SRV01 reboot", "errors on SRV01 and SRV02 last 24h", "did errors go up after the Ansible runs".
 ---
 
 # Windows event log search in Observe
@@ -12,6 +12,7 @@ description: Use when asked to search or summarise Windows Application or System
 - "why did SRV-APP01 reboot last night"
 - "find event 7031 on SRV-APP01 this week", "any app crashes on SRV-APP01"
 - `/observe-windows-events SRV-APP01 [SRV-DB02 ...] [last 7d]`
+- "did errors go up after the Ansible runs on SRV-APP01", "is config enforcement causing errors on SRV-APP01 this week" (runs the Ansible correlation in step 4a)
 
 Parse from the message: server names (split on spaces, commas, "and"), time window (default last 24 hours; "last night" = 18:00 yesterday to 09:00 today in the user's time zone), channels (default Application and System; add Security only if asked), event IDs, providers or keywords. If no server is given, ask for one.
 
@@ -85,6 +86,42 @@ Call out these when present (Windows Server 2016–2022):
 Known noise, summarise in one line and don't count towards the rating unless asked: DCOM 10016, 10010; Schannel 36887 bursts from scanners; ESENT 455/489 from search indexing.
 
 For reboot questions, build a timeline from 1074, 6006, 6008, 41, 6005 and 1001 in time order, and state the cause from what was logged (planned vs unexpected, initiator process and user from 1074).
+
+## 4a. Errors after Ansible config enforcement
+
+Config enforcement runs every 4 hours. Each run writes events to the Application log. Use this step when the user asks whether errors increase after Ansible runs; default window for it is the last 7 days.
+
+1. **Find the runs.** In the Application channel for the server, find Ansible's events: provider/source containing "Ansible" (check the actual provider name and message format in a sample first, e.g. messages starting "Invoked with" that name the module). Sort by time and group into runs: a gap of more than 30 minutes starts a new run. A run's start and end are its first and last Ansible event. Expect roughly 6 runs a day; report missing or extra runs.
+2. **Compare before and after each run.** Count Critical/Error/Warning events in Application and System, excluding Ansible's own events:
+   - before: the 60 minutes before the run starts
+   - after: from the run start to 60 minutes after it ends
+   Keep the windows inside the 4-hour cycle so they don't overlap the previous or next run.
+3. **Flag a run** when either:
+   - errors after are at least double the errors before, and at least 3 more; or
+   - an error signature (provider + event ID) appears after the run and not in its before window.
+4. **Look for a pattern across runs.** A signature that follows most runs (for example 4 of 6 in a day) and is rare at other times points at the enforcement run itself. Name the Ansible modules logged during those runs (e.g. win_service, win_regedit, win_updates, win_dsc) next to the errors they may explain, such as service restarts (7036, 7031, 7034), Group Policy (1129) or app crashes (Application 1000). State this as a correlation, not a proven cause.
+5. **Baseline.** Also compare the after-run error rate with the average rate for the rest of the period, so a server that is noisy all the time isn't reported as an enforcement problem.
+
+OPAL pattern (check field names and syntax with the docs tool):
+
+```
+// Ansible runs: 1 row per event, grouped into runs afterwards
+filter (lower(string(HOST)) ~ "srv-app01") and CHANNEL = "Application" and lower(string(PROVIDER)) ~ "ansible"
+pick_col TIME, PROVIDER, EVENTID, MESSAGE
+sort asc(TIME)
+```
+
+```
+// errors per 15 minutes, to line up against run times
+filter (lower(string(HOST)) ~ "srv-app01") and CHANNEL in ("Application", "System") and LEVEL in ("Critical", "Error", "Warning") and not (lower(string(PROVIDER)) ~ "ansible")
+timechart 15m, errors:count(), group_by(PROVIDER, EVENTID)
+```
+
+Report for this mode:
+- Summary: runs found, runs flagged, average errors before vs after, and the verdict: "errors increase after enforcement", "no increase" or "inconclusive" (e.g. too few runs or no Ansible events found).
+- Table, one row per run: run start, run end, modules logged, errors before, errors after, change, new signatures, flagged yes/no.
+- Signatures that repeat after runs, with counts and the modules logged at the same time.
+- Several servers: one table per server, then the signatures that follow runs on several servers (likely a shared role or playbook change).
 
 ## 5. Report
 

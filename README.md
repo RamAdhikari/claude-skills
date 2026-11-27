@@ -7,7 +7,7 @@ Agent skills by [@RamAdhikari](https://github.com/RamAdhikari) for infrastructur
 | Skill | What it does | Needs |
 | --- | --- | --- |
 | [wiz-server-report](skills/wiz-server-report/SKILL.md) | "give me report about SRV01": Wiz coverage, installed software, vulnerabilities (KEV first), CIS host-configuration compliance, open issues, top 5 actions | Wiz MCP server (`https://mcp.app.wiz.io`) |
-| [observe-windows-events](skills/observe-windows-events/SKILL.md) | "check event logs for SRV01", "why did SRV01 reboot": finds the Windows event dataset, searches Application and System logs, reboot timeline, known event IDs, noise filtered, multi-server correlation, reusable OPAL | Observe MCP server (`https://CUSTOMERID.observeinc.com/v1/ai/mcp`) |
+| [observe-windows-events](skills/observe-windows-events/SKILL.md) | "check event logs for SRV01", "why did SRV01 reboot": finds the Windows event dataset, searches Application and System logs, reboot timeline, known event IDs, noise filtered, multi-server correlation, errors before/after each Ansible config-enforcement run, reusable OPAL | Observe MCP server (`https://CUSTOMERID.observeinc.com/v1/ai/mcp`) |
 
 ## Install
 
